@@ -1,0 +1,38 @@
+name: Klip harian
+on:
+  schedule:
+    - cron: "0 10 * * *"  # 17.00 WIB
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: klip-harian
+jobs:
+  klip:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ambil video paling lama di antrean
+        id: antre
+        run: |
+          nama=$(gh release view antrean --json assets --jq '.assets | sort_by(.createdAt) | .[0].name // ""')
+          echo "nama=$nama" >> "$GITHUB_OUTPUT"
+          if [ -n "$nama" ]; then gh release download antrean --pattern "$nama" --output video.mp4; fi
+      - name: Pasang alat
+        if: steps.antre.outputs.nama != ''
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          pip install -r server/requirements.txt requests
+      - name: Potong dan upload
+        if: steps.antre.outputs.nama != ''
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python server/otomatis.py video.mp4
+      - name: Keluarkan dari antrean
+        if: steps.antre.outputs.nama != ''
+        env:
+          NAMA: ${{ steps.antre.outputs.nama }}
+        run: gh release delete-asset antrean "$NAMA" --yes
