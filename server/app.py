@@ -2,10 +2,11 @@
 Simpan satu folder dengan auto_clipper.py, lalu: python app.py
 """
 import re
+import threading
 import uuid
 from pathlib import Path
 
-from flask import Flask, render_template_string, request, send_from_directory
+from flask import Flask, redirect, render_template_string, request, send_from_directory
 
 from auto_clipper import buat_klip, pilih_klip, transkrip
 
@@ -17,6 +18,7 @@ HALAMAN = """<!doctype html>
 <html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Potongin</title>
+{% if proses %}<meta http-equiv="refresh" content="5">{% endif %}
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--latar:#f3f0fa;--kartu:#fff;--teks:#221a38;--redup:#655d7a;--aksen:#6436e0;--tanda:#ffc53d}
@@ -44,7 +46,8 @@ video{width:100%;aspect-ratio:9/16;background:#000;border-radius:20px}
 <h1>Potongin</h1>
 <div class="pita" aria-hidden="true"><i></i><i class="pilih"></i><i></i><i class="pilih"></i><i></i><i class="pilih"></i></div>
 <p class="intro">Satu video panjang jadi sampai tiga klip vertikal, lengkap dengan subtitle.</p>
-<form method="post" enctype="multipart/form-data">
+{% if proses %}<p class="pesan" role="status">Videonya lagi dipotong. Halaman ini ngecek sendiri tiap 5 detik.</p>{% endif %}
+<form method="post" action="/" enctype="multipart/form-data">
   <input type="file" id="video" name="video" accept="video/*" required>
   <label class="pilihan" for="video"><b id="nama">Pilih video</b><span id="info">Yang banyak ngomongnya, minimal 1 menit</span></label>
   <input type="hidden" name="id" id="idnya">
@@ -78,25 +81,45 @@ form.onsubmit=async e=>{e.preventDefault();
 </script></body></html>"""
 
 
+BERJALAN = set()
+GALAT = {}
+
+
+def proses_video(kode):
+    folder = HASIL / kode
+    video = str(folder / "sumber")
+    try:
+        pilihan = pilih_klip(transkrip(video))
+        for nomor, bagian in enumerate(pilihan, 1):
+            buat_klip(video, bagian, nomor, folder)
+        if not pilihan:
+            GALAT[kode] = "Omongannya kurang panjang. Coba video minimal 1 menit."
+    except Exception as e:
+        GALAT[kode] = f"Gagal memproses video: {e}"
+    finally:
+        BERJALAN.discard(kode)
+
+
 @app.route("/", methods=["GET", "POST"])
 def beranda():
-    klip, pesan = [], ""
-    if request.method == "POST":
-        kode = request.form.get("id", "")
-        folder = HASIL / kode
-        video = folder / "sumber"
-        if not re.fullmatch("[0-9a-f]{32}", kode) or not video.is_file():
-            return "Video belum terunggah. Muat ulang halaman.", 400
-        try:
-            pilihan = pilih_klip(transkrip(str(video)))
-            for nomor, bagian in enumerate(pilihan, 1):
-                buat_klip(str(video), bagian, nomor, folder)
-                klip.append(f"/klip/{folder.name}/klip{nomor}.mp4")
-            if not klip:
-                pesan = "Omongannya kurang panjang. Coba video minimal 1 menit."
-        except Exception as e:
-            pesan = f"Gagal memproses video: {e}"
-    return render_template_string(HALAMAN, klip=klip, pesan=pesan)
+    if request.method == "GET":
+        return render_template_string(HALAMAN, klip=[], pesan="", proses=False)
+    kode = request.form.get("id", "")
+    if not re.fullmatch("[0-9a-f]{32}", kode) or not (HASIL / kode / "sumber").is_file():
+        return "Video belum terunggah. Muat ulang halaman.", 400
+    BERJALAN.add(kode)
+    threading.Thread(target=proses_video, args=(kode,)).start()
+    return redirect(f"/hasil/{kode}", code=303)
+
+
+@app.route("/hasil/<kode>")
+def hasil(kode):
+    if not re.fullmatch("[0-9a-f]{32}", kode):
+        return redirect("/")
+    proses = kode in BERJALAN
+    klip = [] if proses else [
+        f"/klip/{kode}/{f.name}" for f in sorted((HASIL / kode).glob("klip*.mp4"))]
+    return render_template_string(HALAMAN, klip=klip, pesan=GALAT.get(kode, ""), proses=proses)
 
 
 @app.route("/unggah/<kode>", methods=["POST"])
