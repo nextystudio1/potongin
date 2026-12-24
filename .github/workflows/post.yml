@@ -1,0 +1,18 @@
+name: Post Reels
+concurrency: post-reels
+on:
+  schedule:
+    - cron: '0 22 * * *'   # 05.00 WIB
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests && python server/post.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_TOKEN: ${{ secrets.FB_TOKEN }}

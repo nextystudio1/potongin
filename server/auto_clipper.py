@@ -11,7 +11,7 @@ from faster_whisper import WhisperModel
 JUMLAH_KLIP = 3
 MODE = "penuh"  # "penuh" = layar penuh, "tajam" = gambar utuh + latar blur
 SUMBER = ""  # nama channel asli, muncul di penutup. Contoh: "YT | Nama Channel"
-DURASI_MIN, DURASI_MAKS = 45, 90  # detik
+DURASI_MIN, DURASI_MAKS = 45, 88  # detik
 KATA_PANCING = ["rahasia", "ternyata", "jangan", "kenapa", "gimana", "cara",
                 "penting", "gila", "parah", "serius", "pertama", "salah"]
 

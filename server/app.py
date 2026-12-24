@@ -9,6 +9,7 @@ from pathlib import Path
 from flask import Flask, redirect, render_template_string, request, send_from_directory
 
 from auto_clipper import buat_klip, pilih_klip, transkrip
+from stok import simpan
 
 app = Flask(__name__)
 HASIL = Path("hasil_klip").resolve()
@@ -92,6 +93,7 @@ def proses_video(kode):
         pilihan = pilih_klip(transkrip(video))
         for nomor, bagian in enumerate(pilihan, 1):
             buat_klip(video, bagian, nomor, folder)
+            simpan(folder / f"klip{nomor}.mp4", nomor, bagian[0][2])
         if not pilihan:
             GALAT[kode] = "Omongannya kurang panjang. Coba video minimal 1 menit."
     except Exception as e:
