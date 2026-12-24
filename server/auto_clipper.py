@@ -9,6 +9,7 @@ import cv2
 from faster_whisper import WhisperModel
 
 JUMLAH_KLIP = 3
+MODE = "penuh"  # "penuh" = layar penuh, "tajam" = gambar utuh + latar blur
 SUMBER = ""  # nama channel asli, muncul di penutup. Contoh: "YT | Nama Channel"
 DURASI_MIN, DURASI_MAKS = 45, 90  # detik
 KATA_PANCING = ["rahasia", "ternyata", "jangan", "kenapa", "gimana", "cara",
@@ -100,11 +101,7 @@ def buat_subtitle(kata, judul, total):
         return f"Dialogue: 0,{waktu_ass(a)},{waktu_ass(b)},K,{teks}\n"
 
     pop = r"{\fscx70\fscy70\t(0,120,\fscx100\fscy100)}"
-    j = bersih(judul).split()[:8]
-    atas = " ".join(j[:-2])
-    bawah = " ".join(j[-2:])
-    hasil = [baris(0, 3, r"{\an8\pos(540,230)\fs90}" + atas
-                   + r"\N{\fs130\c&H2020E0&\3c&HFFFFFF&}" + bawah)]
+    hasil = []
     for i in range(0, len(kata), 3):
         grup = kata[i:i + 3]
         for n, (a, b, _) in enumerate(grup):
@@ -118,7 +115,9 @@ def buat_subtitle(kata, judul, total):
                     warna = r"\c&H2020E0&" if penting else r"\c&H3DC5FF&"
                     t = "{" + warna + (r"\fs110" if penting else "") + "}" + t + r"{\r}"
                 teks.append(t)
-            hasil.append(baris(a, b, (pop if n == 0 else "") + " ".join(teks)))
+            besar = r"{\fs115}" if a < 3 else ""  # 3 detik pertama lebih besar
+            isi = " ".join(teks).replace(r"{\r}", r"{\r}" + besar)
+            hasil.append(baris(a, b, (pop if n == 0 else "") + besar + isi))
     hasil.append(baris(max(0, total - 2), total,
                        r"{\an5\pos(540,760)\fs110\fad(250,0)}FULL VIDEO?\N{\fs56}" + bersih(SUMBER)))
     return KEPALA_ASS + "".join(hasil)
@@ -158,20 +157,28 @@ def buat_klip(video, bagian, nomor, folder):
     filter_ = [f"[0:v:0]fps=30,split={n}" + "".join(f"[v{i}]" for i in range(n)),
                f"[0:a:0]asplit={n}" + "".join(f"[a{i}]" for i in range(n))]
     for i, (a, b, fx) in enumerate(potongan):
-        zoom = 1.18 if i % 2 else 1.0  # ganti-ganti jauh dan dekat
+        zoom = 1.06 if i % 2 else 1.0  # ganti-ganti jauh dan dekat
         lebar, tinggi = int(1080 * zoom) // 2 * 2, int(1920 * zoom) // 2 * 2
         filter_.append(
             f"[v{i}]trim={a}:{b},setpts=PTS-STARTPTS,"
-            f"scale={lebar}:{tinggi}:force_original_aspect_ratio=increase,"
+            f"scale={lebar}:{tinggi}:force_original_aspect_ratio=increase:flags=lanczos,"
             f"crop=1080:1920:x='max(0,min(iw-1080,iw*{fx}-540))':y='(ih-1920)/2',setsar=1[p{i}]")
+        if MODE == "tajam":
+            filter_[-1] = (
+                f"[v{i}]trim={a}:{b},setpts=PTS-STARTPTS,split[x{i}][y{i}];"
+                f"[x{i}]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,"
+                f"boxblur=10,scale=1080:1920[l{i}];"
+                f"[y{i}]scale=1080:1920:force_original_aspect_ratio=decrease:"
+                f"force_divisible_by=2:flags=lanczos[d{i}];"
+                f"[l{i}][d{i}]overlay=(W-w)/2:(H-h)/2,setsar=1[p{i}]")
         filter_.append(f"[a{i}]atrim={a}:{b},asetpts=PTS-STARTPTS[s{i}]")
     filter_.append("".join(f"[p{i}][s{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=1[vc][ac]")
-    filter_.append(f"[vc]ass={ass.name},format=yuv420p[v]")
+    filter_.append(f"[vc]unsharp=5:5:0.6,ass={ass.name},format=yuv420p[v]")
 
     subprocess.run(
         ["ffmpeg", "-y", "-ss", str(mulai), "-i", video,
          "-filter_complex", ";".join(filter_), "-map", "[v]", "-map", "[ac]",
-         "-c:v", "libx264", "-preset", "veryfast", "-c:a", "aac",
+         "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-c:a", "aac", "-b:a", "192k",
          "-movflags", "+faststart", f"klip{nomor}.mp4"],
         cwd=folder, check=True)
 
