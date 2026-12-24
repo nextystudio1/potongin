@@ -1,0 +1,6 @@
+server/hasil_klip/
+hasil_klip/
+__pycache__/
+build/
+.gradle/
+local.properties
