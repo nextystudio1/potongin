@@ -1,6 +1,7 @@
 """Aplikasi web auto clipper (jalan di komputer sendiri).
 Simpan satu folder dengan auto_clipper.py, lalu: python app.py
 """
+import re
 import uuid
 from pathlib import Path
 
@@ -46,6 +47,7 @@ video{width:100%;aspect-ratio:9/16;background:#000;border-radius:20px}
 <form method="post" enctype="multipart/form-data">
   <input type="file" id="video" name="video" accept="video/*" required>
   <label class="pilihan" for="video"><b id="nama">Pilih video</b><span id="info">Yang banyak ngomongnya, minimal 1 menit</span></label>
+  <input type="hidden" name="id" id="idnya">
   <button id="tombol">Potong video</button>
 </form>
 {% if pesan %}<p class="pesan" role="alert">{{ pesan }}</p>{% endif %}
@@ -60,9 +62,19 @@ video{width:100%;aspect-ratio:9/16;background:#000;border-radius:20px}
 const $=id=>document.getElementById(id);
 $('video').onchange=e=>{const f=e.target.files[0];if(!f)return;
   $('nama').textContent=f.name;$('info').textContent=(f.size/1048576).toFixed(1)+' MB, ketuk buat ganti'};
-document.querySelector('form').onsubmit=()=>{let d=0;$('tombol').disabled=true;
-  const t=()=>{$('tombol').textContent='Memotong… '+Math.floor(d/60)+':'+String(d%60).padStart(2,'0');d++};
-  t();setInterval(t,1000)};
+const form=document.querySelector('form');
+form.onsubmit=async e=>{e.preventDefault();
+  const f=$('video').files[0],tombol=$('tombol'),POTONG=4*1048576;
+  const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+  tombol.disabled=true;
+  try{for(let i=0;i*POTONG<f.size;i++){
+    tombol.textContent='Mengunggah '+Math.round(i*POTONG/f.size*100)+'%';
+    const r=await fetch('/unggah/'+id+'?i='+i,{method:'POST',body:f.slice(i*POTONG,(i+1)*POTONG)});
+    if(!r.ok)throw new Error(r.status)}}
+  catch(x){tombol.disabled=false;tombol.textContent='Unggah gagal, coba lagi';return}
+  $('idnya').value=id;$('video').disabled=true;
+  let d=0;const t=()=>{tombol.textContent='Memotong… '+Math.floor(d/60)+':'+String(d%60).padStart(2,'0');d++};
+  t();setInterval(t,1000);form.submit()};
 </script></body></html>"""
 
 
@@ -70,11 +82,11 @@ document.querySelector('form').onsubmit=()=>{let d=0;$('tombol').disabled=true;
 def beranda():
     klip, pesan = [], ""
     if request.method == "POST":
-        berkas = request.files["video"]
-        folder = HASIL / uuid.uuid4().hex
-        folder.mkdir()
-        video = folder / ("sumber" + Path(berkas.filename).suffix.lower())
-        berkas.save(video)
+        kode = request.form.get("id", "")
+        folder = HASIL / kode
+        video = folder / "sumber"
+        if not re.fullmatch("[0-9a-f]{32}", kode) or not video.is_file():
+            return "Video belum terunggah. Muat ulang halaman.", 400
         try:
             pilihan = pilih_klip(transkrip(str(video)))
             for nomor, bagian in enumerate(pilihan, 1):
@@ -85,6 +97,18 @@ def beranda():
         except Exception as e:
             pesan = f"Gagal memproses video: {e}"
     return render_template_string(HALAMAN, klip=klip, pesan=pesan)
+
+
+@app.route("/unggah/<kode>", methods=["POST"])
+def unggah(kode):
+    if not re.fullmatch("[0-9a-f]{32}", kode):
+        return "", 400
+    folder = HASIL / kode
+    folder.mkdir(exist_ok=True)
+    mode = "wb" if request.args.get("i") == "0" else "ab"
+    with open(folder / "sumber", mode) as f:
+        f.write(request.get_data())
+    return "", 204
 
 
 @app.route("/klip/<path:nama>")
