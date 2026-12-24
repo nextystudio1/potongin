@@ -16,32 +16,54 @@ HALAMAN = """<!doctype html>
 <html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Potongin</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--latar:#eef1f7;--teks:#17203a;--aksen:#3346d3;--kartu:#fff}
-@media(prefers-color-scheme:dark){:root{--latar:#141a2b;--teks:#e8ebf5;--aksen:#8f9cff;--kartu:#1f2740}}
-body{margin:0;font-family:system-ui,sans-serif;background:var(--latar);color:var(--teks)}
-main{max-width:52rem;margin:auto;padding:2rem 1rem}
-h1{font-size:2.4rem;margin:0 0 .5rem}
-form{background:var(--kartu);padding:1.5rem;border:2px dashed var(--aksen);border-radius:12px}
-button,.unduh{background:var(--aksen);color:var(--latar);border:0;border-radius:8px;
-  padding:.7rem 1.2rem;font:inherit;cursor:pointer;text-decoration:none;display:inline-block}
-.klip{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:1rem;margin-top:2rem}
-video{width:100%;aspect-ratio:9/16;background:#000;border-radius:12px}
+:root{color-scheme:light dark;--latar:#f3f0fa;--kartu:#fff;--teks:#221a38;--redup:#655d7a;--aksen:#6436e0;--tanda:#ffc53d}
+@media(prefers-color-scheme:dark){:root{--latar:#171226;--kartu:#231c38;--teks:#f1edfb;--redup:#b0a8c6;--aksen:#9d7bff}}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Bricolage Grotesque',system-ui,sans-serif;background:var(--latar);color:var(--teks);line-height:1.5}
+main{max-width:30rem;margin:auto;padding:2rem 1.25rem 3rem}
+h1{font-size:3rem;font-weight:800;line-height:1;margin:0}
+.pita{display:flex;gap:4px;height:14px;margin:1rem 0}
+.pita i{flex:3;background:var(--redup);opacity:.25;border-radius:3px}
+.pita i.pilih{flex:2;background:var(--tanda);opacity:1}
+.intro{color:var(--redup);margin:0 0 1.5rem}
+.pilihan{display:block;background:var(--kartu);border:2px dashed var(--aksen);border-radius:20px;padding:2.5rem 1rem;text-align:center;cursor:pointer;overflow-wrap:anywhere}
+.pilihan b{display:block;font-size:1.25rem}
+.pilihan span{color:var(--redup);font-size:.9rem}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+input:focus-visible+.pilihan{outline:3px solid var(--tanda)}
+button,.unduh{display:block;width:100%;margin-top:.75rem;padding:1rem;border:0;border-radius:14px;background:var(--aksen);color:var(--latar);font-family:inherit;font-size:1.05rem;font-weight:600;text-align:center;text-decoration:none;cursor:pointer}
+button:disabled{opacity:.6}
+.pesan{background:var(--kartu);border-left:5px solid var(--tanda);border-radius:8px;padding:.8rem 1rem}
+.klip{margin-top:2rem}
+.klip h2{font-size:1.1rem;margin:2rem 0 .5rem}
+video{width:100%;aspect-ratio:9/16;background:#000;border-radius:20px}
 </style></head><body><main>
 <h1>Potongin</h1>
-<p>Upload satu video panjang, dapat sampai tiga klip vertikal bersubtitle.</p>
-<form method="post" enctype="multipart/form-data"
-      onsubmit="const b=this.querySelector('button');b.disabled=true;b.textContent='Lagi diproses, jangan ditutup…'">
-  <p><input type="file" name="video" accept="video/*" required></p>
-  <button>Potong video</button>
+<div class="pita" aria-hidden="true"><i></i><i class="pilih"></i><i></i><i class="pilih"></i><i></i><i class="pilih"></i></div>
+<p class="intro">Satu video panjang jadi sampai tiga klip vertikal, lengkap dengan subtitle.</p>
+<form method="post" enctype="multipart/form-data">
+  <input type="file" id="video" name="video" accept="video/*" required>
+  <label class="pilihan" for="video"><b id="nama">Pilih video</b><span id="info">Yang banyak ngomongnya, minimal 1 menit</span></label>
+  <button id="tombol">Potong video</button>
 </form>
-{% if pesan %}<p role="alert">{{ pesan }}</p>{% endif %}
+{% if pesan %}<p class="pesan" role="alert">{{ pesan }}</p>{% endif %}
 <div class="klip">
 {% for url in klip %}
-  <div><video src="{{ url }}" controls></video>
-  <a class="unduh" href="{{ url }}" download>Unduh klip {{ loop.index }}</a></div>
+  <h2>Klip {{ loop.index }}</h2>
+  <video src="{{ url }}" controls playsinline preload="metadata"></video>
+  <a class="unduh" href="{{ url }}" download>Unduh klip {{ loop.index }}</a>
 {% endfor %}
-</div></main></body></html>"""
+</div></main>
+<script>
+const $=id=>document.getElementById(id);
+$('video').onchange=e=>{const f=e.target.files[0];if(!f)return;
+  $('nama').textContent=f.name;$('info').textContent=(f.size/1048576).toFixed(1)+' MB, ketuk buat ganti'};
+document.querySelector('form').onsubmit=()=>{let d=0;$('tombol').disabled=true;
+  const t=()=>{$('tombol').textContent='Memotong… '+Math.floor(d/60)+':'+String(d%60).padStart(2,'0');d++};
+  t();setInterval(t,1000)};
+</script></body></html>"""
 
 
 @app.route("/", methods=["GET", "POST"])
