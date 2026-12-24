@@ -10,7 +10,7 @@ from faster_whisper import WhisperModel
 
 JUMLAH_KLIP = 3
 SUMBER = ""  # nama channel asli, muncul di penutup. Contoh: "YT | Nama Channel"
-DURASI_MIN, DURASI_MAKS = 25, 60  # detik
+DURASI_MIN, DURASI_MAKS = 45, 90  # detik
 KATA_PANCING = ["rahasia", "ternyata", "jangan", "kenapa", "gimana", "cara",
                 "penting", "gila", "parah", "serius", "pertama", "salah"]
 
@@ -32,16 +32,33 @@ def skor(bagian):
     return (pancing * 2 + emosi) / durasi + len(teks.split()) / durasi * 0.1
 
 
+def batas_kalimat(segmen, i):
+    """True kalau omongan sudah tuntas setelah segmen ke-i."""
+    if i < 0 or i == len(segmen) - 1:
+        return True
+    teks = segmen[i][2].rstrip()
+    jeda = segmen[i + 1][0] - segmen[i][1]
+    return teks.endswith((".", "?", "!")) or jeda >= 0.8
+
+
+def nilai_hook(teks):
+    """Kalimat pembuka yang bikin penasaran dapat nilai lebih."""
+    teks = teks.lower()
+    return ("?" in teks) * 0.3 + any(k in teks for k in KATA_PANCING) * 0.3
+
+
 def pilih_klip(segmen):
     kandidat = []
     for i in range(len(segmen)):
+        if not batas_kalimat(segmen, i - 1):
+            continue  # jangan mulai di tengah kalimat
         for j in range(i, len(segmen)):
             durasi = segmen[j][1] - segmen[i][0]
             if durasi > DURASI_MAKS:
                 break
-            if durasi >= DURASI_MIN:
+            if durasi >= DURASI_MIN and batas_kalimat(segmen, j):
                 bagian = segmen[i:j + 1]
-                kandidat.append((skor(bagian), bagian))
+                kandidat.append((skor(bagian) + nilai_hook(segmen[i][2]), bagian))
     terpilih = []
     for _, b in sorted(kandidat, key=lambda k: k[0], reverse=True):
         if all(b[-1][1] <= t[0][0] or b[0][0] >= t[-1][1] for t in terpilih):
