@@ -1,7 +1,6 @@
 name: Konten kata
 on:
-  schedule:
-    - cron: "0 5 * * *"  # 12.00 WIB
+      - cron: "0 0,5,12 * * *"  # 07.00, 12.00, 19.00 WIB
   workflow_dispatch:
 jobs:
   konten:
