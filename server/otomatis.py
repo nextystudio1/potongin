@@ -20,7 +20,7 @@ def token():
 
 def upload(berkas, judul):
     info = {"snippet": {"title": judul[:90] + " #Shorts", "categoryId": "22"},
-            "status": {"privacyStatus": "private", "selfDeclaredMadeForKids": False}}
+                        "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False}}
     mulai = requests.post(
         "https://www.googleapis.com/upload/youtube/v3/videos",
         params={"uploadType": "resumable", "part": "snippet,status"},
