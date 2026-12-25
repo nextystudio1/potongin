@@ -1,18 +1,29 @@
 name: Konten kata
 on:
-      - cron: "0 0,5,12 * * *"  # 07.00, 12.00, 19.00 WIB
+  schedule:
+    - cron: "0 0,5,12 * * *"  # 07.00, 12.00, 19.00 WIB
   workflow_dispatch:
+concurrency: konten-kata
 jobs:
   konten:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
       - run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg
-          pip install -r server/requirements.txt requests
+          pip install numpy "pillow>=10" requests
       - name: Bikin dan upload
         env:
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          NAMA_CHANNEL: ${{ vars.NAMA_CHANNEL }}
         run: python server/konten.py ${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: video
+          path: hasil_konten/video.mp4
+          if-no-files-found: ignore
